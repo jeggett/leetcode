@@ -195,6 +195,48 @@ def test_builds_alias_commands(
     assert lc.build_command(arguments, tmp_path, tmp_path) == expected
 
 
+def test_edit_resolves_explicit_and_current_problem_sources(tmp_path: Path) -> None:
+    ts_directory = make_problem(tmp_path, "ts")
+    py_directory = make_problem(tmp_path, "py")
+    ts_source = ts_directory / f"{ts_directory.name}.ts"
+    py_source = py_directory / f"{py_directory.name}.py"
+    ts_source.touch()
+    py_source.touch()
+    command = ("nvim", "-S", str(tmp_path / "scripts" / "leetcode.lua"))
+
+    assert lc.build_command(("edit", "35"), tmp_path, py_directory) == (*command, str(ts_source))
+    assert lc.build_command(("edit", "py", "35"), tmp_path, ts_directory) == (
+        *command,
+        str(py_source),
+    )
+    assert lc.build_command(("edit",), tmp_path, py_directory) == (*command, str(py_source))
+    assert lc.build_command(
+        ("edit", "py"),
+        tmp_path,
+        tmp_path,
+        git_run=branch_runner("feat/p-0035-search-insert-position"),
+    ) == (*command, str(py_source))
+
+
+def test_edit_without_context_opens_the_repository(tmp_path: Path) -> None:
+    git_run = branch_runner("main")
+
+    assert lc.build_command(("edit",), tmp_path, tmp_path, git_run=git_run) == (
+        "nvim",
+        "-S",
+        str(tmp_path / "scripts" / "leetcode.lua"),
+    )
+    with pytest.raises(lc.LcUsageError, match="provide a problem ID"):
+        lc.build_command(("edit", "py"), tmp_path, tmp_path, git_run=git_run)
+
+
+def test_edit_requires_an_existing_solution_source(tmp_path: Path) -> None:
+    make_problem(tmp_path, "ts")
+
+    with pytest.raises(lc.ProblemPathError, match="solution source is missing"):
+        lc.build_command(("edit", "35"), tmp_path, tmp_path)
+
+
 def test_uses_detected_context_for_test_submit_and_watch(tmp_path: Path) -> None:
     directory = make_problem(tmp_path, "ts")
 
