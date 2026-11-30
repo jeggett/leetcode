@@ -286,6 +286,7 @@ def test_parses_concise_command_and_prints_success(
     output = capsys.readouterr().out
     assert "Signature: searchInsert" in output
     assert "Suggested branch: feat/p-0035-search-insert-position" in output
+    assert "lc edit ts 0035" in output
     assert "lc test" in output
     assert "lc watch" in output
     assert "lc ready" in output

@@ -28,6 +28,8 @@ from scripts.problem_paths import (
     ProblemPathError,
     matching_problem_directories,
     normalize_problem_id,
+    require_source_path,
+    resolve_problem_paths,
     resolve_test_path,
 )
 from scripts.test_one import TestOneError, focused_command
@@ -63,6 +65,7 @@ Create:
   lc new [ts|py] ID TITLE...     create a manual scaffold (TypeScript by default)
 
 Solve:
+  lc edit [ts|py] [ID]           open a solution in Neovim
   lc test                        test the current problem, or all when undetected
   lc test [ts|py] ID             test one problem (TypeScript by default)
   lc test [ts|py] PATH           test a solution or test file
@@ -85,6 +88,18 @@ Languages default to TypeScript. Current problem detection uses the caller's pro
 directory first, then a matching feat/p-####-* branch. Use COMMAND --help for details.
 """
 COMMAND_HELP = {
+    "edit": """\
+usage: lc edit [ts|py] [ID]
+
+Open a solution in Neovim with the project test commands loaded. An explicit
+ID defaults to TypeScript. Without an ID, use the current problem directory
+or branch. With no arguments or detected problem, open the repository.
+
+Examples:
+  lc edit 268
+  lc edit py 1512
+  lc edit
+""",
     "test": """\
 usage: lc test [ts|py] [ID|PATH|all] [--watch] [-- RUNNER_ARGS...]
 
@@ -624,6 +639,28 @@ def _test_command(
     return ("pnpm", "run", "test")
 
 
+def _edit_command(
+    arguments: Sequence[str],
+    root: Path,
+    caller_cwd: Path,
+    *,
+    git_run: GitRunner = run_command,
+) -> tuple[str, ...]:
+    options = parse("edit", arguments, scoped=True)
+    problem_id, language = options.problem_id, options.language
+    command = ("nvim", "-S", str(root / "scripts" / "leetcode.lua"))
+    if problem_id is None:
+        context = detect_problem_context(root, caller_cwd, git_run=git_run)
+        if context is None:
+            if language is not None:
+                raise LcUsageError("no current problem detected; provide a problem ID")
+            return command
+        problem_id = context.problem_id
+        language = language or context.language
+    paths = resolve_problem_paths(root, language or "ts", problem_id)
+    return (*command, str(require_source_path(paths).absolute()))
+
+
 def _submit_command(
     arguments: Sequence[str],
     root: Path,
@@ -680,6 +717,8 @@ def build_command(
     command = COMMAND_ALIASES.get(arguments[0], arguments[0])
     rest = list(arguments[1:])
 
+    if command == "edit":
+        return _edit_command(rest, root, caller_cwd, git_run=git_run)
     if command == "test":
         return _test_command(rest, root, caller_cwd, git_run=git_run)
     if command == "watch":
@@ -758,6 +797,7 @@ def _print_scaffold_result(result: ScaffoldResult, root: Path, language: str) ->
     elif result.metadata.example_note:
         print(f"Test template: {result.metadata.example_note}")
     print("Next steps:")
+    print(f"  lc edit {language} {result.metadata.problem_id}")
     print(f"  lc test {language} {result.metadata.problem_id}")
     if language == "ts":
         print(f"  lc watch {result.metadata.problem_id}")
@@ -798,7 +838,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     except KeyboardInterrupt:
         return 130
     except OSError as error:
-        print(f"error: could not start project command: {error}", file=sys.stderr)
+        if isinstance(error, FileNotFoundError) and error.filename == "nvim":
+            print("error: install Neovim and make nvim available on PATH", file=sys.stderr)
+        else:
+            print(f"error: could not start project command: {error}", file=sys.stderr)
         return 1
 
 

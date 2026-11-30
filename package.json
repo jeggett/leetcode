@@ -9,7 +9,7 @@
     "test:one": "uv run python -m scripts.test_one",
     "test": "pnpm run test:ts && pnpm run test:py",
     "test:ts": "vitest run",
-    "test:ts:watch": "vitest",
+    "test:ts:watch": "vitest --watch",
     "test:py": "uv run pytest",
     "incomplete": "uv run python -m scripts.check_incomplete",
     "lint": "pnpm run lint:ts && pnpm run lint:py",
