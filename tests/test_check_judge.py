@@ -10,13 +10,13 @@ from scripts.check_judge import JudgeCheckError, check_judge, judge_node, render
 
 
 def fixture_root(root: Path) -> None:
-    (root / ".judge-node-version").write_text("22.14.0\n")
+    (root / ".judge-node-version").write_text("26.12.1\n")
     for package, entrypoint in (("typescript-judge", "bin/tsc"), ("vitest", "vitest.mjs")):
         location = root / "node_modules" / package
         (location / entrypoint).parent.mkdir(parents=True, exist_ok=True)
         (location / entrypoint).touch()
         (location / "package.json").write_text(
-            json.dumps({"name": "typescript", "version": "5.7.3"})
+            json.dumps({"name": "typescript", "version": "7.0.2"})
         )
     types = root / "src/typescript"
     types.mkdir(parents=True)
@@ -50,10 +50,11 @@ def test_check_configuration_and_failure_propagation(
         if command[:2] == ["mise", "where"]:
             return subprocess.CompletedProcess(command, 0, "/tmp/judge", "")
         if command[-1] == "--version":
-            return subprocess.CompletedProcess(command, 0, "v22.14.0\n", "")
+            return subprocess.CompletedProcess(command, 0, "v26.12.1\n", "")
         if "--project" in command:
             config = json.loads(Path(command[-1]).read_text())
             assert config["compilerOptions"] == {
+                "strict": False,
                 "alwaysStrict": True,
                 "strictBindCallApply": True,
                 "strictFunctionTypes": True,
@@ -76,11 +77,11 @@ def test_check_configuration_and_failure_propagation(
     assert any(command[-1] == "run" for command in calls) == (compiler_status == 0)
 
 
-@pytest.mark.parametrize("located,version", [(1, "v22.14.0"), (0, "v26.7.0")])
+@pytest.mark.parametrize("located,version", [(1, "v26.12.1"), (0, "v26.7.0")])
 def test_judge_node_requires_installed_exact_runtime(
     tmp_path: Path, located: int, version: str
 ) -> None:
-    (tmp_path / ".judge-node-version").write_text("22.14.0\n")
+    (tmp_path / ".judge-node-version").write_text("26.12.1\n")
 
     def run(command, **kwargs):
         return subprocess.CompletedProcess(
@@ -90,7 +91,7 @@ def test_judge_node_requires_installed_exact_runtime(
             "",
         )
 
-    with pytest.raises(JudgeCheckError, match="mise install node@22.14.0"):
+    with pytest.raises(JudgeCheckError, match="mise install node@26.12.1"):
         judge_node(tmp_path, run=run)
 
 
@@ -124,14 +125,14 @@ def test_real_compiler_isolates_scopes_and_rejects_test_globals(tmp_path: Path) 
     assert "Cannot find name 'describe'" in result.stdout
 
 
-@pytest.mark.parametrize("manifest", [[], None, {"name": "typescript", "version": "7.0.2"}])
+@pytest.mark.parametrize("manifest", [[], None, {"name": "typescript", "version": "5.7.3"}])
 def test_check_rejects_invalid_compiler_metadata(tmp_path: Path, manifest) -> None:
     fixture_root(tmp_path)
     (tmp_path / "node_modules/typescript-judge/package.json").write_text(json.dumps(manifest))
 
     def run(command, **kwargs):
         return subprocess.CompletedProcess(
-            command, 0, "/tmp/judge" if command[0] == "mise" else "v22.14.0", ""
+            command, 0, "/tmp/judge" if command[0] == "mise" else "v26.12.1", ""
         )
 
     with pytest.raises(JudgeCheckError, match="pnpm install --frozen-lockfile"):

@@ -386,22 +386,28 @@ def test_submission_preflight_checks_only_selected_problem_on_judge(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     repository = Path(__file__).resolve().parents[1]
+    judge_version = (repository / ".judge-node-version").read_text().strip()
     if not shutil.which("mise"):
         pytest.skip("mise is required to find judge Node")
     located = subprocess.run(
-        ["mise", "where", "node@22.14.0"], capture_output=True, text=True, check=False
+        ["mise", "where", f"node@{judge_version}"], capture_output=True, text=True, check=False
     )
     if located.returncode:
-        pytest.skip("judge Node 22.14.0 is not installed")
+        pytest.skip(f"judge Node {judge_version} is not installed")
 
     shutil.copytree(
         repository / "scripts", tmp_path / "scripts", ignore=shutil.ignore_patterns("__pycache__")
     )
     (tmp_path / "node_modules").symlink_to(repository / "node_modules", target_is_directory=True)
-    (tmp_path / ".judge-node-version").write_text("22.14.0\n", encoding="utf-8")
+    (tmp_path / ".judge-node-version").write_text(f"{judge_version}\n", encoding="utf-8")
     (tmp_path / "package.json").write_text('{"private": true, "type": "module"}\n')
     shutil.copyfile(repository / "vitest.config.ts", tmp_path / "vitest.config.ts")
-    source = make_source(tmp_path, "ts", 'export function solve(): string { return "ok"; }\n')
+    # The judge permits implicit any even with TypeScript 7.
+    source = make_source(
+        tmp_path,
+        "ts",
+        'export function solve(value?): string { return value ?? "ok"; }\n',
+    )
     source.with_name("p_0001_two_sum.test.ts").write_text(
         'import { solve } from "./p_0001_two_sum.js";\n'
         'test("returns a string", () => expect(typeof solve()).toBe("string"));\n'
@@ -439,9 +445,9 @@ def test_submission_preflight_checks_only_selected_problem_on_judge(
 
     # An unrelated invalid solution or test must not prevent this submission.
     assert submission.main(["ts", "1"]) == 0
-    assert capsys.readouterr().out == ' function solve(): string { return "ok"; }\n'
+    assert capsys.readouterr().out == source.read_text().removeprefix("export")
 
-    # RegExp.escape is supported by development Node, but absent from the judge.
+    # Both runtimes support RegExp.escape, but the judge targets ES2024.
     source.write_text('export function solve(): string { return RegExp.escape("a.b"); }\n')
     assert submission.main(["ts", "1"]) == 1
     output = capsys.readouterr()

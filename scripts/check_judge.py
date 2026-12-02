@@ -19,7 +19,7 @@ from scripts.problem_paths import (
 )
 from scripts.submission import SubmissionError, read_submission
 
-JUDGE_TYPESCRIPT = "5.7.3"
+JUDGE_TYPESCRIPT = "7.0.2"
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
 
@@ -112,6 +112,7 @@ def check_judge(root: Path, problem_id: str | None = None, *, run: Runner = subp
             json.dumps(
                 {
                     "compilerOptions": {
+                        "strict": False,
                         "alwaysStrict": True,
                         "strictBindCallApply": True,
                         "strictFunctionTypes": True,
