@@ -49,8 +49,10 @@ Use `lc` for interactive work:
   `lc format` applies formatting.
 - `lc check` runs formatting checks, lint, TypeScript types, all tests,
   and `pnpm judge:check`. The judge gate typechecks rendered submissions
-  with TypeScript 5.7.3, runs TypeScript tests with Node.js 22.14.0,
+  with TypeScript 7.0.2, runs TypeScript tests with Node.js 26.12.1,
   and runs Python solutions' tests with Python 3.14 in an isolated uv env.
+  Judge compiler flags are `--strict false --alwaysStrict`,
+  `--strictBindCallApply --strictFunctionTypes --target ES2024`.
 - `lc ready` rejects incomplete scaffolds before running `lc check`.
   Run it before opening a PR; CI runs the same full gate. Pre-commit checks
   formatting and lint on staged files so unrelated scaffolds do not block

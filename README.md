@@ -29,8 +29,10 @@ Ruff. Pre-commit checks formatting and lint on staged files. GitHub Actions
 runs the complete `ready` gate, including tests and judge compatibility.
 
 The judge gate separately checks rendered TypeScript submissions using
-TypeScript 5.7.3 and runs their tests on Node.js 22.14.0, matching LeetCode's
+TypeScript 7.0.2 and runs their tests on Node.js 26.12.1, matching LeetCode's
 [documented environment](https://support.leetcode.com/hc/en-us/articles/360011833974-What-are-the-environments-for-the-programming-languages).
+The compiler uses `--strict false --alwaysStrict --strictBindCallApply`
+and `--strictFunctionTypes --target ES2024`.
 `.judge-node-version` pins that extra runtime; development keeps using
 `.node-version`. Python solutions are also tested with Python 3.14 in an
 isolated uv environment; uv downloads that interpreter if needed.

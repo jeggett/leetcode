@@ -1,7 +1,7 @@
 [tools]
-pnpm = "12.16.1"
+pnpm = "12.25.1"
 python = "3.15.2"
-uv = "0.13.6"
+uv = "0.13.12"
 
 [settings]
 idiomatic_version_file_enable_tools = ["node", "pnpm", "python"]

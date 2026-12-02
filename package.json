@@ -44,16 +44,16 @@
   },
   "homepage": "https://github.com/jeggett/leetcode#readme",
   "engines": {
-    "node": ">=26.13.0",
-    "pnpm": "12.16.1"
+    "node": ">=26.14.0",
+    "pnpm": "12.25.1"
   },
   "devDependencies": {
-    "@babel/parser": "8.0.10",
-    "@biomejs/biome": "2.6.4",
-    "lefthook": "2.2.2",
+    "@babel/parser": "8.1.3",
+    "@biomejs/biome": "2.6.9",
+    "lefthook": "2.2.4",
     "typescript": "7.0.2",
-    "typescript-judge": "npm:typescript@5.7.3",
-    "vitest": "5.0.5"
+    "typescript-judge": "npm:typescript@7.0.2",
+    "vitest": "5.1.2"
   },
-  "packageManager": "pnpm@12.16.1"
+  "packageManager": "pnpm@12.25.1"
 }
