@@ -115,6 +115,17 @@ function typescriptSubmission(source) {
     return source;
 }
 
+function typescriptSubmissions(files) {
+    for (const [name, source] of Object.entries(files)) {
+        try {
+            files[name] = typescriptSubmission(source);
+        } catch (error) {
+            throw new Error(`${name}: ${error.message}`);
+        }
+    }
+    return files;
+}
+
 function typescriptSignature(source, extract) {
     const prefix = "function ";
     const code = extract ? source : `${prefix}${source} {}`;
@@ -169,7 +180,9 @@ try {
     const source = readFileSync(0, "utf8");
     const operation = process.argv[2];
     if (operation === "submission") process.stdout.write(typescriptSubmission(source));
-    else if (operation === "signature" || operation === "extract-signature") {
+    else if (operation === "submissions") {
+        process.stdout.write(JSON.stringify(typescriptSubmissions(JSON.parse(source))));
+    } else if (operation === "signature" || operation === "extract-signature") {
         process.stdout.write(typescriptSignature(source, operation === "extract-signature"));
     } else throw new Error(`unknown TypeScript operation: ${operation}`);
 } catch (error) {

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from scripts.check_judge import JudgeCheckError, check_judge, judge_node, render_submissions
+from scripts.submission import read_submission
 
 
 def fixture_root(root: Path) -> None:
@@ -31,11 +32,27 @@ def fixture_root(root: Path) -> None:
 
 def test_render_uses_real_submission_exports_and_canonical_paths(tmp_path: Path) -> None:
     fixture_root(tmp_path)
+    source = tmp_path / "src/typescript/p_0002_sample/p_0002_sample.ts"
+    source.write_text('export function solve() { return "🧪"; }\n')
     destination = tmp_path / "rendered"
     destination.mkdir()
     files = render_submissions(tmp_path, destination)
-    assert len(files) == 2
-    assert all("export" not in path.read_text() for path in files)
+    assert [path.name for path in files] == ["p_0001_sample.ts", "p_0002_sample.ts"]
+    for problem_id, path in enumerate(files, 1):
+        assert path.read_text() == read_submission(tmp_path, "ts", str(problem_id))
+
+
+def test_batch_failure_identifies_the_problem_and_preserves_focused_checks(tmp_path: Path) -> None:
+    fixture_root(tmp_path)
+    source = tmp_path / "src/typescript/p_0002_sample/p_0002_sample.ts"
+    source.write_text('import { helper } from "./helper.js";\n')
+    destination = tmp_path / "rendered"
+    destination.mkdir()
+
+    with pytest.raises(JudgeCheckError, match="p_0002_sample.ts: .*import"):
+        render_submissions(tmp_path, destination)
+    assert not list(destination.iterdir())
+    assert render_submissions(tmp_path, destination, "1") == [destination / "p_0001_sample.ts"]
 
 
 @pytest.mark.parametrize("compiler_status,runtime_status", [(2, 0), (0, 3), (0, 0)])
