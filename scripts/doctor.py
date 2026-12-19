@@ -11,14 +11,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 
 COMMANDS = ("mise", "node", "pnpm", "python", "uv", "git")
-NODE_PACKAGES = (
-    "@babel/parser",
-    "@biomejs/biome",
-    "typescript",
-    "typescript-judge",
-    "vitest",
-    "lefthook",
-)
 VERSION = re.compile(r"\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.+-]+)?")
 Runner = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -90,9 +82,26 @@ def collect_checks(
         found = command_version(root, [path, "--version"], run) if path else None
         checks.append(version_check(name, expected, found, "run mise install"))
 
-    for name in NODE_PACKAGES:
+    # A working local installation can mask conflicting pins in another tool's config.
+    engines = package.get("engines", {})
+    declarations = (
+        ("package.json engines.node", f">={tools['node']}", engines.get("node"), ".node-version"),
+        ("package.json engines.pnpm", tools["pnpm"], engines.get("pnpm"), "mise.toml"),
+        (
+            "package.json packageManager",
+            f"pnpm@{tools['pnpm']}",
+            package.get("packageManager"),
+            "mise.toml",
+        ),
+        ("mise.toml python", tools["python"], mise["tools"].get("python"), ".python-version"),
+    )
+    for name, expected, declared, source in declarations:
+        if declared != expected:
+            checks.append(version_check(name, expected, declared, f"align with {source}"))
+
+    for name, spec in package["devDependencies"].items():
         # The judge compiler uses an npm alias; its version follows the last @.
-        expected = package["devDependencies"][name].rsplit("@", 1)[-1]
+        expected = spec.rsplit("@", 1)[-1]
         path = root / "node_modules" / name / "package.json"
         try:
             found = json.loads(path.read_text(encoding="utf-8"))["version"]
@@ -105,7 +114,7 @@ def collect_checks(
     for name, expected in {"python": tools["python"], **python_packages}.items():
         path = scripts / f"{name}{suffix}"
         found = command_version(root, [str(path), "--version"], run) if path.is_file() else None
-        checks.append(version_check(f".venv/{name}", expected, found, "run uv sync --frozen"))
+        checks.append(version_check(f".venv/{name}", expected, found, "run uv sync --locked"))
 
     judge_version = None
     if commands["mise"]:

@@ -1,2 +1,3 @@
 allowBuilds:
-  lefthook: true
+  # The project prepare script handles custom Git hook paths.
+  lefthook: false

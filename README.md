@@ -3,55 +3,39 @@
 TypeScript and Python solutions with colocated tests and a repository-local
 `lc` command for scaffolding, testing, and preparing submissions.
 
-## Setup
+## Quick start
 
-Keep the checkout in the Linux filesystem when using WSL. Install and activate
-[mise](https://mise.jdx.dev/getting-started.html), then run:
+Install and activate [mise](https://mise.jdx.dev/getting-started.html).
+On WSL, keep the checkout in the Linux filesystem. Review `mise.toml`, then
+run these commands from the repository root.
 
 ```sh
-mise trust
-mise install
-mise install "node@$(cat .judge-node-version)"
-pnpm install --frozen-lockfile
-uv sync --frozen
-pnpm prepare
+./bin/setup --trust
 lc doctor
+lc list missing
+lc test 268
 ```
 
-`.node-version` is the authoritative Node.js pin. `mise.toml` enables
-version files and pins pnpm, Python, and uv. Keep `.python-version` and
-`package.json` consistent with the toolchain.
-`pnpm-lock.yaml` and `uv.lock` lock dependencies. Mise adds `bin/` to `PATH`;
-`bin/lc` also works directly. `bin/setup --trust` automates installation.
-
-TypeScript uses Vitest, Biome, and the ES2024 target. Python uses pytest and
-Ruff. Pre-commit checks formatting and lint on staged files. GitHub Actions
-runs the complete `ready` gate, including tests and judge compatibility.
-
-The judge gate separately checks rendered TypeScript submissions using
-TypeScript 7.0.2 and runs their tests on Node.js 26.12.1, matching LeetCode's
-[documented environment](https://support.leetcode.com/hc/en-us/articles/360011833974-What-are-the-environments-for-the-programming-languages).
-The compiler uses `--strict false --alwaysStrict --strictBindCallApply`
-and `--strictFunctionTypes --target ES2024`.
-`.judge-node-version` pins that extra runtime; development keeps using
-`.node-version`. Python solutions are also tested with Python 3.14 in an
-isolated uv environment; uv downloads that interpreter if needed.
-`pnpm judge:check` runs both compatibility gates; `pnpm judge:py` runs Python.
-
-For VS Code, accept the workspace extension recommendations and select
-`.venv` as the Python interpreter. Workspace tasks cover scaffolding, tests,
-watch mode, formatting, and validation.
-
-Doctor reports expected and installed tool/dependency versions, including
-the judge Node runtime, and suggests commands to repair missing or mismatched
-tools. It never installs tools. `lc ready` validates the actual workspace.
-
-Dependabot opens weekly package and GitHub Actions updates. Runtime and
-package-manager pins are updated together manually; see
-[CLAUDE.md](CLAUDE.md) for the maintenance commands. Development uses current
-stable tools while judge compatibility stays pinned to LeetCode.
+Setup trusts the project configuration, installs both Node runtimes and
+the other pinned tools, and syncs dependencies. If Git has a custom
+`core.hooksPath`, setup leaves it in place and skips Lefthook installation.
+Mise adds `bin/` to `PATH`. Use `./bin/lc` if your shell cannot find `lc`.
+See [the repository guide](CLAUDE.md) for individual installation commands.
 
 ## Daily workflow
+
+Find an existing solution by ID or by words in its directory name. Search
+ignores case and accepts spaces, hyphens and underscores between words.
+
+```sh
+lc list py good pairs
+lc test 1512
+lc ls 27
+lc test py 27
+```
+
+For a new problem, start with its URL. The final command runs local checks
+and copies the source to your clipboard for pasting into LeetCode.
 
 ```sh
 lc https://leetcode.com/problems/search-insert-position/
@@ -72,7 +56,7 @@ ordinary Git commands when you want a separate problem branch.
 For offline work, design-class problems, or unsupported judge types:
 
 ```sh
-lc new py 1512 Number of Good Pairs
+lc new py 1 Two Sum
 lc new ts 1512 Number of Good Pairs \
   --signature 'numIdenticalPairs(nums: number[]): number'
 ```
@@ -80,12 +64,25 @@ lc new ts 1512 Number of Good Pairs \
 Manual scaffolding only writes files. It accepts `--url URL` and
 `--signature SIGNATURE`. Replace all generated markers before `lc ready`.
 
+### Editors
+
+With Neovim 0.12 or newer, `lc edit 268` opens the solution, runs its tests
+and reruns them on save. Use `<localleader>t` to switch between source and
+test, `<localleader>r` to rerun, and `<localleader>d` to compare the last two
+runs. Only `lc edit` loads these mappings.
+
+For VS Code, accept the workspace extension recommendations and select
+`.venv` as the Python interpreter. Workspace tasks cover scaffolding, tests,
+watch mode, formatting, and validation.
+
 ## Commands
 
 `LANG` accepts `ts`/`typescript` or `py`/`python`.
 
 | Command | Action |
 | --- | --- |
+| `lc list [LANG] [ID\|WORDS...]` | Find local problems by ID or title |
+| `lc edit [LANG] [ID]` | Open a solution in Neovim and test on save |
 | `lc test [LANG] [ID\|PATH]` | Run the selected or current problem |
 | `lc test all` | Run both complete test suites |
 | `lc test LANG` | Run one language's complete suite |
@@ -107,8 +104,10 @@ Use `--` to pass runner options: `lc test py 1512 -- -q` or
 
 Without an explicit target, `lc` detects the current problem from the caller's
 problem directory, then a matching `feat/p-####-slug` branch. If no problem is
-detected, `lc test` runs all tests and `lc submit` requires an ID. Explicit IDs
-default to TypeScript; paths infer their language.
+detected, `lc test` runs all tests and `lc submit` requires an ID. For an
+existing ID, `test`, `edit`, `submit` and `copy` choose the local language.
+When both exist, TypeScript wins unless you specify `py`. Paths infer their
+language. New scaffolds still default to TypeScript.
 
 Submission checks require complete source and tests and a passing focused
 suite, followed by judge compatibility checks for that problem. Other
@@ -121,10 +120,42 @@ Python source is emitted unchanged.
 Use `lc test --help`, `lc new --help`, or `lc submit --help` for examples
 and command options.
 
-Aliases: `t=test`, `w=watch`, `s=submission=submit`, `r=ready`, `c=check`,
+Aliases include `ls=list`, `t=test`, `w=watch`, `s=submission=submit`,
+`r=ready`, `c=check`,
 `f=fmt=format`, `fc=format-check`, `n=add=a=new`, `d=doctor`,
 `types=typecheck`, and `test-all=test all`. `lc help` shows a short reference.
 Existing pnpm scripts remain available for automation.
+
+## Toolchain
+
+`.node-version` is the authoritative Node.js pin. `mise.toml` enables
+version files and pins pnpm, Python, and uv. Keep `.python-version` and
+`package.json` consistent with the toolchain.
+`pnpm-lock.yaml` and `uv.lock` lock dependencies.
+
+TypeScript uses Vitest, Biome, and the ES2024 target. Python uses pytest and
+Ruff. Pre-commit checks formatting and lint on staged files. GitHub Actions
+runs the complete `ready` gate, including tests and judge compatibility.
+
+The judge gate separately checks rendered TypeScript submissions using
+TypeScript 7.0.2 and runs their tests on Node.js 26.12.1, matching LeetCode's
+[documented environment](https://support.leetcode.com/hc/en-us/articles/360011833974-What-are-the-environments-for-the-programming-languages).
+The compiler uses `--strict false --alwaysStrict --strictBindCallApply`
+and `--strictFunctionTypes --target ES2024`.
+`.judge-node-version` pins that extra runtime; development keeps using
+`.node-version`. Python solutions are also tested with Python 3.14 in an
+isolated uv environment; uv downloads that interpreter if needed.
+`pnpm judge:check` runs both compatibility gates; `pnpm judge:py` runs Python.
+
+`lc doctor` checks that the version files, `mise.toml` and `package.json`
+agree. It also checks installed tools and dependencies, including the judge
+Node runtime, and suggests repairs without installing anything. CI runs
+these checks before the full `ready` gate.
+
+Dependabot opens weekly package and GitHub Actions updates. Runtime and
+package-manager pins are updated together manually; see
+[CLAUDE.md](CLAUDE.md) for the maintenance commands. Development uses current
+stable tools while judge compatibility stays pinned to LeetCode.
 
 ## Layout and conventions
 

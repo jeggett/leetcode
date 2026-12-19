@@ -14,10 +14,11 @@ from tempfile import TemporaryDirectory
 from scripts.problem_paths import (
     ProblemPathError,
     language_directory,
+    require_source_path,
     require_test_path,
     resolve_problem_paths,
 )
-from scripts.submission import SubmissionError, read_submission
+from scripts.typescript import typescript_command
 
 JUDGE_TYPESCRIPT = "7.0.2"
 Runner = Callable[..., subprocess.CompletedProcess[str]]
@@ -67,11 +68,22 @@ def render_submissions(root: Path, destination: Path, problem_id: str | None = N
         selected_ids = sorted(problem_ids, key=int)
     else:
         selected_ids = [problem_id]
-    files = []
+    sources = {}
     for selected_id in selected_ids:
-        paths = resolve_problem_paths(root, "ts", selected_id)
-        output = destination / f"{paths.stem}.ts"
-        output.write_text(read_submission(root, "ts", selected_id), encoding="utf-8")
+        source = require_source_path(resolve_problem_paths(root, "ts", selected_id))
+        sources[source.name] = source.read_text(encoding="utf-8")
+    if not sources:
+        return []
+
+    # Start Node and load the parser once, but parse each submission independently.
+    try:
+        rendered = json.loads(typescript_command("submissions", json.dumps(sources)))
+    except ValueError as error:
+        raise JudgeCheckError(str(error)) from error
+    files = []
+    for name in sources:
+        output = destination / name
+        output.write_text(rendered[name], encoding="utf-8")
         files.append(output)
     return files
 
@@ -145,7 +157,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
     try:
         return check_judge(Path(__file__).resolve().parents[1], arguments[0] if arguments else None)
-    except (JudgeCheckError, ProblemPathError, SubmissionError, OSError) as error:
+    except (JudgeCheckError, ProblemPathError, OSError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 

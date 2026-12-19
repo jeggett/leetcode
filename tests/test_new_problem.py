@@ -307,6 +307,7 @@ def test_main_prints_short_focused_test_and_ready_steps(
     assert new_problem.main(["py", "8", "String to Integer (atoi)"]) == 0
 
     output = capsys.readouterr().out
+    assert "lc edit py 0008" in output
     assert "lc test py 0008" in output
     assert "lc ready" in output
 

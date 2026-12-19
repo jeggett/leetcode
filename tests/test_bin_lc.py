@@ -15,6 +15,16 @@ def test_doctor_bootstrap_disables_mise_auto_install() -> None:
     assert "env MISE_AUTO_INSTALL=0 mise -C" in doctor_branch
 
 
+@pytest.mark.parametrize("command", ["doctor", "d"])
+def test_doctor_rejects_extra_arguments(command: str) -> None:
+    launcher = Path(__file__).resolve().parents[1] / "bin/lc"
+    result = subprocess.run(
+        [launcher, command, "unexpected"], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 2
+    assert result.stderr.strip() == "usage: lc doctor"
+
+
 @pytest.mark.parametrize(
     ("arguments", "expected"),
     [(["--help"], "the local LeetCode workflow"), (["test", "--help"], "usage: lc test")],

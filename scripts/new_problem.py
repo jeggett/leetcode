@@ -322,6 +322,16 @@ def parse_arguments(arguments: Sequence[str]) -> tuple[str, str, list[str], str 
     return options.language, options.problem_id, options.title, options.url, options.signature
 
 
+def print_next_steps(language: str, problem_id: str) -> None:
+    """Suggest the same focused workflow for manual and URL scaffolds."""
+    print("Next steps:")
+    print(f"  lc edit {language} {problem_id}")
+    print(f"  lc test {language} {problem_id}")
+    if language == "ts":
+        print(f"  lc watch {problem_id}")
+    print("  lc ready")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Run the command-line interface."""
     arguments = list(sys.argv[1:] if argv is None else argv)
@@ -343,12 +353,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"Created: {source_path.relative_to(root)}")
     print(f"Created: {test_path.relative_to(root)}")
     print(f"Suggested branch: {branch}")
-    print("Next steps:")
-    normalized_id = normalize_problem_id(problem_number)
-    print(f"  lc test {language} {normalized_id}")
-    if language == "ts":
-        print(f"  lc watch {normalized_id}")
-    print("  lc ready")
+    print_next_steps(language, normalize_problem_id(problem_number))
     return 0
 
 

@@ -20,7 +20,7 @@ def setup_project(root: Path) -> dict[str, str]:
         json.dumps(
             {
                 "packageManager": "pnpm@11.12.13",
-                "engines": {"pnpm": "11.12.13"},
+                "engines": {"node": ">=26.13.0", "pnpm": "11.12.13"},
                 "devDependencies": node_packages,
             }
         )
@@ -103,10 +103,28 @@ def test_reports_version_drift_and_repairs(tmp_path: Path) -> None:
     assert failures["@babel/parser"] == (
         "expected 1.2.3, found unavailable; run pnpm install --frozen-lockfile"
     )
-    assert failures[".venv/pytest"] == "expected 9.2.0, found 8.0.0; run uv sync --frozen"
+    assert failures[".venv/pytest"] == "expected 9.2.0, found 8.0.0; run uv sync --locked"
     assert failures["judge node"] == (
         "expected 22.14.0, found 20.0.0; run mise install node@22.14.0"
     )
+
+
+def test_reports_conflicting_tool_pins_even_when_the_tools_match(tmp_path: Path) -> None:
+    versions = setup_project(tmp_path)
+    manifest = tmp_path / "package.json"
+    package = json.loads(manifest.read_text())
+    package["engines"] = {"node": ">=20.0.0", "pnpm": "10.0.0"}
+    package["packageManager"] = "pnpm@10.0.0"
+    manifest.write_text(json.dumps(package))
+    mise = tmp_path / "mise.toml"
+    mise.write_text(mise.read_text().replace("3.15.2", "3.15.1"))
+
+    checks = doctor.collect_checks(tmp_path, find_command=available, run=fake_runner(versions))
+    failures = {name: detail for name, passed, detail in checks if not passed}
+    assert ".node-version" in failures["package.json engines.node"]
+    assert "mise.toml" in failures["package.json engines.pnpm"]
+    assert "pnpm@11.12.13" in failures["package.json packageManager"]
+    assert ".python-version" in failures["mise.toml python"]
 
 
 def test_handles_unavailable_or_timed_out_commands(tmp_path: Path) -> None:

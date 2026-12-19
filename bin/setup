@@ -55,8 +55,8 @@ if [ "$ACTIVE_PYTHON" != "Python $EXPECTED_PYTHON" ]; then
     fi
 fi
 
-# Every remaining operation is safe to repeat: frozen dependency syncs and Lefthook's prepare hook
-# converge on the same project state.
+# Validate both lockfiles. An unchanged pnpm install can skip prepare, so
+# run it explicitly to repair missing hooks on a repeat setup.
 mise -C "$REPOSITORY_ROOT" exec -- pnpm install --frozen-lockfile
-mise -C "$REPOSITORY_ROOT" exec -- uv sync --frozen
+mise -C "$REPOSITORY_ROOT" exec -- uv sync --locked
 mise -C "$REPOSITORY_ROOT" exec -- pnpm prepare
