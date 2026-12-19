@@ -36,6 +36,11 @@ Use `lc` for interactive work:
   keep an editable skipped template. Scaffolding never changes Git state.
 - `lc new [ts|py] ID TITLE...` scaffolds files without Git or network access.
   It accepts optional `--url` and `--signature` metadata.
+- `lc list [ts|py] [ID|WORDS...]` searches the local problem directories.
+  Existing IDs select the available language, preferring TypeScript when
+  both exist. An explicit language always takes precedence.
+- `lc edit [ts|py] [ID]` opens Neovim 0.12+ with tests on save. See README.md
+  for navigation, rerun and diff mappings.
 - `lc test` runs the detected problem or, without context, all tests.
   Pass `[ts|py] ID|PATH` explicitly; source paths resolve to their tests.
   Runner options follow `--`. `lc watch` watches TypeScript tests.

@@ -21,13 +21,19 @@ from scripts.examples import Example, extract_examples
 from scripts.new_problem import (
     ScaffoldError,
     create_problem,
+    print_next_steps,
     slugify,
     validate_signature,
 )
 from scripts.problem_paths import (
+    LANGUAGE_DIRECTORIES,
     ProblemPathError,
+    directory_problem_id,
+    find_problems,
+    language_directory,
     matching_problem_directories,
     normalize_problem_id,
+    preferred_language,
     require_source_path,
     resolve_problem_paths,
     resolve_test_path,
@@ -65,13 +71,14 @@ Create:
   lc new [ts|py] ID TITLE...     create a manual scaffold (TypeScript by default)
 
 Solve:
+  lc list [ts|py] [ID|WORDS...]  find local problems by ID or title
   lc edit [ts|py] [ID]           open a solution in Neovim
   lc test                        test the current problem, or all when undetected
-  lc test [ts|py] ID             test one problem (TypeScript by default)
+  lc test [ts|py] ID             test one problem
   lc test [ts|py] PATH           test a solution or test file
   lc watch [ID|PATH]             watch TypeScript tests
   lc submit [ts|py] [ID]         print judge-ready source
-  lc copy [ts|py] [ID]           submit and copy to the clipboard
+  lc copy [ts|py] [ID]           check, print and copy the submission locally
 
 Quality:
   lc ready                       require a complete, fully passing solution
@@ -83,17 +90,31 @@ Quality:
   lc doctor                      check setup prerequisites and versions
 
 Submit options: --copy, --copy-only, --no-check.
-Short aliases: t=test, w=watch, s=submit, r=ready, c=check, fmt=format.
-Languages default to TypeScript. Current problem detection uses the caller's problem
-directory first, then a matching feat/p-####-* branch. Use COMMAND --help for details.
+Short aliases: ls=list, t=test, w=watch, s=submit, r=ready, c=check, fmt=format.
+IDs select the local language, preferring TypeScript when both exist.
+Without an ID, check the current problem directory, then a feat/p-####-* branch.
+Use COMMAND --help for details.
 """
 COMMAND_HELP = {
+    "list": """\
+usage: lc list [ts|py] [ID|WORDS...]
+
+Show local problem IDs, languages and titles in numeric order. Search by
+exact ID or by words in the directory name, ignoring case. No network needed.
+
+Examples:
+  lc list
+  lc ls 27
+  lc list py good pairs
+""",
     "edit": """\
 usage: lc edit [ts|py] [ID]
 
-Open a solution in Neovim with the project test commands loaded. An explicit
-ID defaults to TypeScript. Without an ID, use the current problem directory
-or branch. With no arguments or detected problem, open the repository.
+Open a solution in Neovim 0.12+ and run its tests on save. Shared IDs prefer
+TypeScript. Without an ID, use the current problem directory or branch.
+With no arguments or detected problem, open the repository.
+Use <localleader>t to switch files, <localleader>r to rerun tests and
+<localleader>d to compare results.
 
 Examples:
   lc edit 268
@@ -104,7 +125,7 @@ Examples:
 usage: lc test [ts|py] [ID|PATH|all] [--watch] [-- RUNNER_ARGS...]
 
 Run the current problem's tests, or all tests when no problem is detected.
-An explicit ID defaults to TypeScript; a source or test path infers its language.
+IDs prefer TypeScript when both exist. File paths determine the language.
 Paths are relative to the calling directory. Use `all` for all tests or select a
 language to run its suite. Pass runner options after `--`.
 
@@ -133,7 +154,7 @@ official signature and examples from a LeetCode problem URL. TypeScript is the
 default language. Existing problem IDs are not overwritten.
 
 Examples:
-  lc new py 1512 Number of Good Pairs
+  lc new py 1 Two Sum
   lc new ts 1512 Number of Good Pairs --signature 'solve(nums: number[]): number'
   lc new py https://leetcode.com/problems/search-insert-position/
 """,
@@ -141,8 +162,8 @@ Examples:
 usage: lc submit [ts|py] [ID] [--copy | --copy-only] [--no-check]
 
 Run focused tests and judge compatibility checks, then print the submission.
-Without an ID, use the problem from the current directory or branch. An
-explicit ID defaults to TypeScript.
+Without an ID, use the problem from the current directory or branch.
+IDs prefer TypeScript when both languages exist.
 --copy also copies the output; --copy-only prints a confirmation instead.
 --no-check skips both the focused tests and judge compatibility checks.
 
@@ -154,8 +175,8 @@ Examples:
 usage: lc copy [ts|py] [ID] [--copy-only] [--no-check]
 
 Run focused tests and judge compatibility checks, then print and copy the
-submission. Without an ID, use the current directory or branch. An explicit
-ID defaults to TypeScript. --copy-only prints a confirmation instead of source;
+submission. Without an ID, use the current directory or branch. Shared IDs
+prefer TypeScript. --copy-only prints a confirmation instead of source;
 --no-check skips both the focused tests and judge compatibility checks.
 
 Examples:
@@ -164,7 +185,6 @@ Examples:
 """,
 }
 PROBLEM_PATH = re.compile(r"^/problems/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)(?:/description)?/?$")
-PROBLEM_DIRECTORY = re.compile(r"^p_(?P<problem_id>[0-9]+)_.+$")
 PROBLEM_BRANCH = re.compile(r"^feat/p-(?P<problem_id>[0-9]{4,})-[a-z0-9]+(?:-[a-z0-9]+)*$")
 PYTHON_SOLUTION_CLASS = re.compile(r"(?m)^class[ \t]+Solution(?:\([^\n]*\))?[ \t]*:")
 PYTHON_METHOD = re.compile(r"(?m)^[ \t]+def[ \t]+(?P<header>[^\n]+):[ \t]*$")
@@ -308,7 +328,7 @@ def extract_python_signature(source: str) -> str:
     """Extract and modernize the official Python3 ``Solution`` method signature."""
     class_match = PYTHON_SOLUTION_CLASS.search(source)
     if class_match is None:
-        raise LeetError("Python metadata is not an ordinary Solution method; use pnpm new manually")
+        raise LeetError("Python metadata is not an ordinary Solution method. Use lc new py")
     method_match = PYTHON_METHOD.search(source, class_match.end())
     if method_match is None:
         raise LeetError("LeetCode Python3 snippet has no callable method signature")
@@ -343,9 +363,7 @@ def extract_python_signature(source: str) -> str:
     unsupported_names = sorted(_annotation_names(function) - allowed_names)
     if unsupported_names:
         names = ", ".join(unsupported_names)
-        raise LeetError(
-            f"Python signature needs unsupported judge type(s): {names}; use pnpm new manually"
-        )
+        raise LeetError(f"Python signature needs unsupported judge type(s): {names}. Use lc new py")
 
     declaration = ast.unparse(function).splitlines()[0]
     signature = declaration.removeprefix("def ").removesuffix(":")
@@ -506,6 +524,7 @@ COMMAND_ALIASES = {
     "f": "format",
     "fc": "format-check",
     "fmt": "format",
+    "ls": "list",
     "n": "new",
     "r": "ready",
     "s": "submit",
@@ -537,26 +556,16 @@ def _context_from_directory(root: Path, caller_cwd: Path) -> ProblemContext | No
     if len(parts) < 3 or parts[0] != "src":
         return None
     language = {"python": "py", "typescript": "ts"}.get(parts[1])
-    directory_match = PROBLEM_DIRECTORY.fullmatch(parts[2])
-    if language is None or directory_match is None:
-        return None
-    try:
-        problem_id = normalize_problem_id(directory_match["problem_id"])
-    except ProblemPathError:
-        return None
-    if directory_match["problem_id"] != problem_id:
+    problem_id = directory_problem_id(parts[2])
+    if language is None or problem_id is None:
         return None
     return ProblemContext(language, problem_id, root.resolve().joinpath(*parts[:3]))
 
 
 def _available_problem_directories(root: Path, problem_id: str) -> dict[str, Path] | None:
-    directories = {
-        "ts": root / "src" / "typescript",
-        "py": root / "src" / "python",
-    }
     matches = {
-        language: matching_problem_directories(directories[language], problem_id)
-        for language in ("ts", "py")
+        language: matching_problem_directories(language_directory(root, language), problem_id)
+        for language in LANGUAGE_DIRECTORIES
     }
     if any(len(paths) > 1 for paths in matches.values()):
         return None
@@ -621,7 +630,9 @@ def _test_command(
         except ProblemPathError as error:
             raise LcUsageError(str(error)) from error
         target = None
-    if language is None and (target is not None or watch):
+    if language is None and target is not None:
+        language = preferred_language(root, target)
+    if language is None and watch:
         language = "ts"
     if watch and language == "py":
         raise LcUsageError("--watch is only supported for TypeScript tests")
@@ -657,7 +668,8 @@ def _edit_command(
             return command
         problem_id = context.problem_id
         language = language or context.language
-    paths = resolve_problem_paths(root, language or "ts", problem_id)
+    language = language or preferred_language(root, problem_id)
+    paths = resolve_problem_paths(root, language, problem_id)
     return (*command, str(require_source_path(paths).absolute()))
 
 
@@ -675,7 +687,7 @@ def _submit_command(
     if options.problem_id:
         problem_id = options.problem_id
         _normalized_problem_id(problem_id)
-        language = options.language or "ts"
+        language = options.language or preferred_language(root, problem_id)
     else:
         context = detect_problem_context(root, caller_cwd, git_run=git_run)
         if context is None:
@@ -796,12 +808,7 @@ def _print_scaffold_result(result: ScaffoldResult, root: Path, language: str) ->
         print(f"Added {len(result.metadata.examples)} official example tests; add edge cases.")
     elif result.metadata.example_note:
         print(f"Test template: {result.metadata.example_note}")
-    print("Next steps:")
-    print(f"  lc edit {language} {result.metadata.problem_id}")
-    print(f"  lc test {language} {result.metadata.problem_id}")
-    if language == "ts":
-        print(f"  lc watch {result.metadata.problem_id}")
-    print("  lc ready")
+    print_next_steps(language, result.metadata.problem_id)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -821,6 +828,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     root = Path(__file__).resolve().parents[1]
     caller_cwd = Path(os.environ.get("LC_CALLER_CWD", root))
     try:
+        if COMMAND_ALIASES.get(arguments[0], arguments[0]) == "list":
+            options = parse("list", arguments[1:], scoped=True)
+            problems = find_problems(root, options.language, options.query)
+            if not problems:
+                print("No matching local problems.")
+            for problem in problems:
+                print(f"{problem.problem_id}  {problem.language}  {problem.title}")
+            return 0
         url_invocation = _url_invocation(arguments)
         if url_invocation is not None:
             language, problem_url = url_invocation

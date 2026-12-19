@@ -47,6 +47,9 @@ def parse(command: str, arguments: Sequence[str], *, scoped: bool = False) -> ar
         values.pop(0)
     elif not scoped or command in {"format", "lint"} and values:
         parser.error("language must be 'py' or 'ts'")
+    if command == "list":
+        options.query = " ".join(values)
+        return options
     if command == "new":
         if len(values) < 2:
             parser.error("provide a problem ID and title")

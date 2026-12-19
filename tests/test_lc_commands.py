@@ -237,6 +237,73 @@ def test_edit_requires_an_existing_solution_source(tmp_path: Path) -> None:
         lc.build_command(("edit", "35"), tmp_path, tmp_path)
 
 
+@pytest.mark.parametrize("command", ["edit", "test", "submit", "copy"])
+def test_bare_ids_use_the_only_language_then_prefer_typescript(
+    tmp_path: Path, command: str
+) -> None:
+    python = make_problem(tmp_path, "py")
+    (python / f"{python.name}.py").touch()
+
+    def build(*arguments: str) -> tuple[str, ...]:
+        return lc.build_command((command, *arguments), tmp_path, tmp_path)
+
+    assert build("35.") == build("py", "35.")
+    typescript = make_problem(tmp_path, "ts")
+    (typescript / f"{typescript.name}.ts").touch()
+    assert build("35") == build("ts", "35")
+    assert build("35") != build("py", "35")
+
+
+def test_bare_ids_do_not_hide_missing_or_ambiguous_files(tmp_path: Path) -> None:
+    make_problem(tmp_path, "py")
+    with pytest.raises(lc.LcUsageError, match="no ts problem directory"):
+        lc.build_command(("test", "ts", "35"), tmp_path, tmp_path)
+    with pytest.raises(lc.LcUsageError, match="only supported for TypeScript"):
+        lc.build_command(("watch", "35"), tmp_path, tmp_path)
+    with pytest.raises(lc.ProblemPathError, match="lc list"):
+        lc.build_command(("test", "99"), tmp_path, tmp_path)
+
+    typescript = make_problem(tmp_path, "ts")
+    (typescript / f"{typescript.name}.test.ts").unlink()
+    with pytest.raises(lc.LcUsageError, match="solution test is missing"):
+        lc.build_command(("test", "35"), tmp_path, tmp_path)
+    (typescript.parent / "p_0035_duplicate").mkdir()
+    with pytest.raises(lc.LcUsageError, match="multiple ts problem directories"):
+        lc.build_command(("test", "35"), tmp_path, tmp_path)
+
+
+def test_list_searches_local_problems_in_numeric_order(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(lc, "__file__", str(tmp_path / "scripts/lc.py"))
+    make_problem(tmp_path, "ts", "10000")
+    make_problem(tmp_path, "py", "0035")
+    make_problem(tmp_path, "ts", "0035")
+    make_problem(tmp_path, "py", "0003").rename(tmp_path / "src/python/p_0003_longest_substring")
+    (tmp_path / "src/python/p_3_invalid").mkdir()
+    (tmp_path / "src/python/p_0000_invalid").mkdir()
+    (tmp_path / "src/python/p_0034_file").touch()
+
+    def search(*args: str) -> list[str]:
+        assert lc.main(args) == 0
+        return capsys.readouterr().out.splitlines()
+
+    shared = ["0035  ts  search insert position", "0035  py  search insert position"]
+    assert search("list") == [
+        "0003  py  longest substring",
+        *shared,
+        "10000  ts  search insert position",
+    ]
+    assert search("ls", "35.") == shared
+    assert search("ls", "3") == ["0003  py  longest substring"]
+    assert search("list", "python", "POSITION", "search") == [shared[1]]
+    assert search("list", "py", "search-insert") == [shared[1]]
+    assert search("list", "py", "insert_position") == [shared[1]]
+    assert "No matching" in search("list", "ts", "substring")[0]
+    assert lc.main(["list", "--unknown"]) == 2
+    assert "unknown option" in capsys.readouterr().err
+
+
 def test_uses_detected_context_for_test_submit_and_watch(tmp_path: Path) -> None:
     directory = make_problem(tmp_path, "ts")
 
@@ -439,6 +506,8 @@ def test_main_propagates_child_status_and_help_never_runs_a_child(
 @pytest.mark.parametrize(
     ("arguments", "usage"),
     [
+        (["ls", "--help"], "usage: lc list"),
+        (["edit", "--help"], "usage: lc edit"),
         (["test", "--help"], "usage: lc test"),
         (["t", "--help"], "usage: lc test"),
         (["watch", "--help"], "usage: lc watch"),
