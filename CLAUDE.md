@@ -22,12 +22,12 @@ submission rendering. Reuse these boundaries when adding behavior.
 
 Install tools with `mise install`, JavaScript dependencies with
 `pnpm install --frozen-lockfile`, and Python dependencies with
-`uv sync --frozen`. Keep tool declarations in `mise.toml`, version files,
+`uv sync --locked`. Keep tool declarations in `mise.toml`, version files,
 and `package.json` consistent. `.node-version` is the authoritative Node.js
 pin; `mise.toml` enables version files and pins pnpm, Python, and uv.
 Install the additional judge runtime with
 `mise install "node@$(cat .judge-node-version)"`; `bin/setup` includes this.
-`pnpm prepare` installs the Git hook.
+`pnpm prepare` installs the Git hook unless Git sets `core.hooksPath`.
 
 Use `lc` for interactive work:
 
@@ -49,7 +49,6 @@ Use `lc` for interactive work:
   explicitly skips the focused tests and judge compatibility checks.
 - `lc doctor` reports installed and expected tool/dependency versions,
   including the judge Node runtime, with commands to repair mismatches.
-  `pnpm prepare` installs hooks.
 - `lc lint`, `lc typecheck`, and `lc format --check` run individual checks.
   `lc format` applies formatting.
 - `lc check` runs formatting checks, lint, TypeScript types, all tests,
@@ -69,7 +68,7 @@ runtime and package-manager pins together manually: `mise.toml`, version
 files, and `package.json` must agree. Refresh lockfiles with `pnpm update`
 and `uv lock --upgrade`, then run `lc doctor` and `lc ready`. Preserve the
 judge compiler/runtime pins and Python 3.14 compatibility when upgrading.
-Update Biome's schema URL when updating its package.
+Biome uses the schema bundled with its installed package.
 
 The pnpm scripts remain stable low-level interfaces for automation. Git
 commit, push, and pull remain ordinary Git commands. See README.md for setup

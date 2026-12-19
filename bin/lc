@@ -48,11 +48,15 @@ case "${1-}" in
         exec_direct_python -m scripts.lc "$@"
         ;;
     doctor|d)
+        if [ "$#" -ne 1 ]; then
+            echo "usage: lc doctor" >&2
+            exit 2
+        fi
         # Doctor is the bootstrap path: never let its diagnostics trigger mise's
-        # auto-install behavior. It only inspects the available commands and reports
-        # missing or mismatched project tools for setup to repair explicitly.
+        # auto-install behavior. Keep errors such as untrusted config visible
+        # when falling back to Python from PATH.
         if command -v mise >/dev/null 2>&1 && \
-            MISE_AUTO_INSTALL=0 mise -C "$REPOSITORY_ROOT" exec -- true >/dev/null 2>&1; then
+            MISE_AUTO_INSTALL=0 mise -C "$REPOSITORY_ROOT" exec -- true >/dev/null; then
             exec env MISE_AUTO_INSTALL=0 mise -C "$REPOSITORY_ROOT" exec -- \
                 python -m scripts.doctor "$REPOSITORY_ROOT"
         fi

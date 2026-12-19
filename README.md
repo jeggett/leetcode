@@ -17,8 +17,9 @@ lc test 268
 ```
 
 Setup trusts the project configuration, installs both Node runtimes and
-the other pinned tools, and syncs dependencies and Git hooks. Mise adds
-`bin/` to `PATH`. Use `./bin/lc` directly if your shell cannot find `lc`.
+the other pinned tools, and syncs dependencies. If Git has a custom
+`core.hooksPath`, setup leaves it in place and skips Lefthook installation.
+Mise adds `bin/` to `PATH`. Use `./bin/lc` if your shell cannot find `lc`.
 See [the repository guide](CLAUDE.md) for individual installation commands.
 
 ## Daily workflow
@@ -146,9 +147,10 @@ and `--strictFunctionTypes --target ES2024`.
 isolated uv environment; uv downloads that interpreter if needed.
 `pnpm judge:check` runs both compatibility gates; `pnpm judge:py` runs Python.
 
-Doctor reports expected and installed tool/dependency versions, including
-the judge Node runtime, and suggests commands to repair missing or mismatched
-tools. It never installs tools. `lc ready` validates the actual workspace.
+`lc doctor` checks that the version files, `mise.toml` and `package.json`
+agree. It also checks installed tools and dependencies, including the judge
+Node runtime, and suggests repairs without installing anything. CI runs
+these checks before the full `ready` gate.
 
 Dependabot opens weekly package and GitHub Actions updates. Runtime and
 package-manager pins are updated together manually; see
